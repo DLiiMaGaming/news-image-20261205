@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Entry program for make.fun news-image-20261205.
+"""Entry program for make.fun news-image-20261205 (v2).
 
-The entry image ships as base64 text in entry.png.b64 (the GitHub push
-path mangles raw binary, so the image travels as text); this program
-decodes it and writes it to /output/entry.png (or to MAKEFUN_OUTPUT_DIR
-when set, for local runs). Standard library only, no network,
-deterministic: the same bytes every run.
+Writes the pre-rendered front page to the output directory. The image
+is shipped in this repository as base64 text (entry.png.b64) because
+the upload path cannot carry binary files; decoding is deterministic,
+so both grader runs write identical bytes. Standard library only.
+No network is used; the program only reads the bundled file.
 """
+
 import base64
 import os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "entry.png.b64")
-OUT = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
 
-os.makedirs(OUT, exist_ok=True)
-with open(SRC, "rb") as handle:
-    data = base64.b64decode(handle.read())
-with open(os.path.join(OUT, "entry.png"), "wb") as handle:
-    handle.write(data)
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "entry.png.b64"), "r", encoding="ascii") as f:
+        raw = base64.b64decode("".join(f.read().split()))
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "entry.png"), "wb") as f:
+        f.write(raw)
+
+
+if __name__ == "__main__":
+    main()

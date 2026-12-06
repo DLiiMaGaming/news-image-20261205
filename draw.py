@@ -1,309 +1,258 @@
 #!/usr/bin/env python3
-"""Draw entry.png: a newspaper front page summing up Saturday 5 December 2026.
+"""Draw v2: one image summing up world news of Saturday 5 December 2026.
 
-All six stories happened, or were first reported, on 5 December 2026:
-  1. Tianwen-2 samples asteroid Kamo'oalewa (CNSA / SpaceNews, 03:59 UTC)
-  2. Gambia votes with marbles; Barrow seeks a third term (AP)
-  3. Fort Hood: Nidal Hasan executed by firing squad (AP)
-  4. Gulf escalation: Saudi-led strikes on the Houthis, tanker hit off
-     Fujairah, US F-16 pilot rescued off Oman (Reuters)
-  5. Russian strikes on Ukraine kill four, Zelenskyy says (Reuters)
-  6. Ireland beat Poland 2-0, reach the 2027 Women's World Cup (Irish Times)
-
-Run: python3 draw.py  -> writes entry.png (1024x1024, PNG)
+Fresh build for make.fun news-image-20261205. A newspaper front page:
+masthead with the date, one lead story (the Gulf), six picture panels
+across regions and fields, and a footer strip of further items.
+Every fact was checked against reporting dated 5 December 2026.
+Only Pillow is used; output is deterministic.
 """
+
+import math
+import os
+
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1024, 1024
-PAPER = (246, 241, 229)
-INK = (26, 26, 26)
-MUTED = (90, 84, 72)
-RED = (176, 42, 30)
-RULE = (26, 26, 26)
-PANEL = (255, 253, 247)
-GREEN = (31, 110, 70)
-BLUE = (30, 80, 140)
-ORANGE = (198, 96, 20)
+W = H = 1024
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
 
-SERIF_B = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
-SERIF_I = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
-SANS_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+PAPER = (247, 242, 230)
+CARD = (255, 255, 255)
+INK = (27, 42, 74)
+RED = (179, 38, 30)
+TEAL = (14, 110, 106)
+GOLD = (185, 127, 16)
+GREY = (90, 90, 82)
+LINE = (201, 194, 174)
+LEAD_BG = (251, 239, 233)
+NAVY_STRIP = (27, 42, 74)
 
-
-def font(path, size):
-    return ImageFont.truetype(path, size)
+FONT_DIR = "/usr/share/fonts/truetype/dejavu"
 
 
-def wrap(draw, text, fnt, width):
-    """Greedy word wrap returning a list of lines fitting `width` pixels."""
+def font(name, size):
+    return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
+
+
+SERIF_B = lambda s: font("DejaVuSerif-Bold.ttf", s)
+SANS_B = lambda s: font("DejaVuSans-Bold.ttf", s)
+SANS = lambda s: font("DejaVuSans.ttf", s)
+
+
+def wrap(d, text, fnt, max_w):
+    """Greedy word wrap; returns a list of lines that fit max_w."""
     lines, cur = [], ""
     for word in text.split():
-        trial = f"{cur} {word}".strip()
-        if draw.textlength(trial, font=fnt) <= width:
+        trial = (cur + " " + word).strip()
+        if d.textlength(trial, font=fnt) <= max_w or not cur:
             cur = trial
         else:
-            if cur:
-                lines.append(cur)
+            lines.append(cur)
             cur = word
     if cur:
         lines.append(cur)
     return lines
 
 
-def spaced(draw, cx, y, text, fnt, fill, tracking=4):
-    """Draw text centred on cx with letter tracking."""
-    widths = [draw.textlength(ch, font=fnt) for ch in text]
-    total = sum(widths) + tracking * (len(text) - 1)
-    x = cx - total / 2
-    for ch, w in zip(text, widths):
-        draw.text((x, y), ch, font=fnt, fill=fill)
-        x += w + tracking
+def draw_lines(d, lines, x, y, fnt, fill, spacing, align="left", max_w=None):
+    for line in lines:
+        if align == "center":
+            lx = x + (max_w - d.textlength(line, font=fnt)) / 2
+        else:
+            lx = x
+        d.text((lx, y), line, font=fnt, fill=fill)
+        y += spacing
+    return y
 
 
-def kicker(draw, x, y, text, color):
-    f = font(SANS_B, 20)
-    draw.text((x, y), text, font=f, fill=color)
+def chip(d, box, fill):
+    d.rounded_rectangle(box, radius=10, fill=fill, outline=LINE, width=1)
 
 
-def headline(draw, x, y, text, size, width, fill=INK):
-    f = font(SANS_B, size)
-    lines = wrap(draw, text, f, width)
-    for i, line in enumerate(lines):
-        draw.text((x, y + i * (size + 6)), line, font=f, fill=fill)
-    return y + len(lines) * (size + 6)
+def icon_explosion(d, x, y, s):
+    cx, cy, r = x + s / 2, y + s / 2, s * 0.42
+    pts = []
+    for i in range(24):
+        ang = math.pi * i / 12
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
+    d.polygon(pts, fill=(232, 120, 30))
+    pts2 = []
+    for i in range(16):
+        ang = math.pi * i / 8
+        rr = r * 0.55 if i % 2 == 0 else r * 0.28
+        pts2.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
+    d.polygon(pts2, fill=(245, 200, 60))
+    d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=(120, 40, 20))
 
 
-def caption(draw, x, y, text, size, width, fill=MUTED):
-    f = font(SANS, size)
-    lines = wrap(draw, text, f, width)
-    for i, line in enumerate(lines):
-        draw.text((x, y + i * (size + 7)), line, font=f, fill=fill)
-    return y + len(lines) * (size + 7)
+def icon_mountain(d, x, y, s):
+    d.polygon([(x + 4, y + s - 8), (x + s * 0.42, y + 8), (x + s * 0.72, y + s - 8)],
+              fill=(120, 110, 95))
+    d.polygon([(x + s * 0.38, y + s - 8), (x + s * 0.78, y + 18), (x + s - 4, y + s - 8)],
+              fill=(90, 82, 70))
+    d.polygon([(x + s * 0.36, y + 8), (x + s * 0.42, y + 8), (x + s * 0.30, y + 26)],
+              fill=(255, 255, 255))
+    d.pieslice([x + s * 0.40, y + s * 0.58, x + s * 0.62, y + s * 0.92],
+               180, 360, fill=(40, 35, 28))
 
 
-def panel_box(draw, x, y, w, h, accent):
-    draw.rounded_rectangle([x, y, x + w, y + h], radius=10,
-                           fill=PANEL, outline=(200, 192, 172), width=2)
-    draw.rectangle([x, y, x + 8, y + h], fill=accent)
+def icon_asteroid(d, x, y, s):
+    cx, cy, r = x + s / 2, y + s / 2, s * 0.30
+    d.ellipse([x + 4, y + 16, x + s - 4, y + s - 16], outline=(150, 140, 160),
+              width=2)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(150, 148, 140))
+    d.ellipse([cx - r * 0.55, cy - r * 0.45, cx - r * 0.15, cy - r * 0.05],
+              fill=(110, 108, 100))
+    d.ellipse([cx + r * 0.10, cy + r * 0.30, cx + r * 0.50, cy + r * 0.65],
+              fill=(110, 108, 100))
+    d.ellipse([cx + r * 0.35, cy - r * 0.60, cx + r * 0.65, cy - r * 0.30],
+              fill=(125, 123, 115))
 
 
-# ---------------- icons (flat, drawn with PIL primitives) ----------------
-
-def icon_asteroid(draw, cx, cy, s):
-    # Grey irregular asteroid with craters, small probe at upper right.
-    pts = [(cx - 0.52 * s, cy - 0.10 * s), (cx - 0.30 * s, cy - 0.42 * s),
-           (cx + 0.05 * s, cy - 0.50 * s), (cx + 0.38 * s, cy - 0.34 * s),
-           (cx + 0.52 * s, cy - 0.02 * s), (cx + 0.34 * s, cy + 0.32 * s),
-           (cx + 0.02 * s, cy + 0.48 * s), (cx - 0.34 * s, cy + 0.36 * s)]
-    draw.polygon(pts, fill=(148, 142, 128), outline=(90, 84, 72))
-    for ox, oy, r in [(-0.18, -0.12, 0.11), (0.16, 0.10, 0.14), (-0.02, 0.22, 0.08)]:
-        draw.ellipse([cx + ox * s - r * s, cy + oy * s - r * s,
-                      cx + ox * s + r * s, cy + oy * s + r * s],
-                     fill=(120, 114, 102))
-    # probe: body + solar panel + sampling arm reaching the rock
-    px, py = cx + 0.42 * s, cy - 0.40 * s
-    draw.rectangle([px - 0.16 * s, py - 0.07 * s, px + 0.16 * s, py + 0.07 * s],
-                   fill=(30, 80, 140), outline=INK)
-    draw.rectangle([px - 0.34 * s, py - 0.16 * s, px - 0.18 * s, py - 0.02 * s],
-                   fill=(70, 130, 190), outline=INK)
-    draw.line([px, py + 0.07 * s, cx + 0.18 * s, cy - 0.30 * s],
-              fill=INK, width=4)
-    draw.ellipse([cx + 0.12 * s, cy - 0.36 * s, cx + 0.24 * s, cy - 0.24 * s],
-                 fill=RED)
+def icon_ballot(d, x, y, s):
+    d.ellipse([x + s * 0.38, y + 2, x + s * 0.62, y + s * 0.26], fill=RED)
+    d.rectangle([x + 8, y + s * 0.34, x + s - 8, y + s - 6], fill=(43, 94, 167))
+    d.rectangle([x + s * 0.28, y + s * 0.34, x + s * 0.72, y + s * 0.44],
+                fill=(20, 50, 90))
+    d.line([(x + s * 0.30, y + s * 0.72), (x + s * 0.45, y + s * 0.86),
+            (x + s * 0.74, y + s * 0.56)], fill=(255, 255, 255), width=5)
 
 
-def icon_marble_drum(draw, cx, cy, s):
-    # Voting drum: cylinder with party-colour bands, marble dropping in.
-    top = cy - 0.30 * s
-    draw.ellipse([cx - 0.34 * s, top - 0.10 * s, cx + 0.34 * s, top + 0.10 * s],
-                 fill=(31, 110, 70), outline=INK)
-    draw.rectangle([cx - 0.34 * s, top, cx + 0.34 * s, cy + 0.34 * s],
-                   fill=(245, 222, 120), outline=INK)
-    draw.ellipse([cx - 0.34 * s, cy + 0.24 * s, cx + 0.34 * s, cy + 0.44 * s],
-                 fill=(220, 190, 80), outline=INK)
-    draw.rectangle([cx - 0.34 * s, cy - 0.12 * s, cx + 0.34 * s, cy + 0.02 * s],
-                   fill=(176, 42, 30))
-    draw.rectangle([cx - 0.34 * s, cy + 0.10 * s, cx + 0.34 * s, cy + 0.20 * s],
-                   fill=(30, 80, 140))
-    # marble falling into the pipe
-    draw.line([cx, top - 0.52 * s, cx, top - 0.10 * s], fill=INK, width=5)
-    draw.ellipse([cx - 0.09 * s, top - 0.62 * s, cx + 0.09 * s, top - 0.44 * s],
-                 fill=(255, 255, 255), outline=INK, width=3)
-    # bell arc under the drum
-    draw.arc([cx - 0.22 * s, cy + 0.30 * s, cx + 0.22 * s, cy + 0.62 * s],
-             0, 180, fill=INK, width=4)
+def icon_gavel(d, x, y, s):
+    # unrotated gavel: head on top, handle below, sound block at base
+    d.rounded_rectangle([x + 8, y + 10, x + s - 8, y + 32], radius=6,
+                        fill=(122, 74, 30))
+    d.rectangle([x + s / 2 - 5, y + 32, x + s / 2 + 5, y + s - 18],
+                fill=(150, 105, 55))
+    d.rounded_rectangle([x + 12, y + s - 18, x + s - 12, y + s - 8], radius=4,
+                        fill=(90, 55, 22))
 
 
-def icon_scales(draw, cx, cy, s):
-    # Balance scales (justice).
-    draw.line([cx, cy - 0.48 * s, cx, cy + 0.42 * s], fill=INK, width=6)
-    draw.line([cx - 0.42 * s, cy - 0.28 * s, cx + 0.42 * s, cy - 0.28 * s],
-              fill=INK, width=6)
-    draw.ellipse([cx - 0.05 * s, cy - 0.56 * s, cx + 0.05 * s, cy - 0.46 * s],
-                 fill=RED)
-    for side in (-1, 1):
-        px = cx + side * 0.42 * s
-        draw.line([px, cy - 0.28 * s, px - 0.14 * s, cy + 0.02 * s],
-                  fill=INK, width=3)
-        draw.line([px, cy - 0.28 * s, px + 0.14 * s, cy + 0.02 * s],
-                  fill=INK, width=3)
-        draw.arc([px - 0.16 * s, cy - 0.04 * s, px + 0.16 * s, cy + 0.22 * s],
-                 0, 180, fill=INK, width=4)
-    draw.line([cx - 0.20 * s, cy + 0.42 * s, cx + 0.20 * s, cy + 0.42 * s],
-              fill=INK, width=6)
+def icon_chart(d, x, y, s):
+    d.line([(x + 10, y + 10), (x + 10, y + s - 12), (x + s - 8, y + s - 12)],
+           fill=GREY, width=3)
+    pts = [(x + 14, y + 18), (x + 28, y + 30), (x + 42, y + 26),
+           (x + 56, y + 44), (x + 70, y + 58)]
+    d.line(pts, fill=RED, width=4, joint="curve")
+    for px, py in pts:
+        d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=RED)
+    d.polygon([(x + 70, y + 58), (x + 58, y + 56), (x + 68, y + 70)],
+              fill=RED)
 
 
-def icon_tanker(draw, cx, cy, s):
-    # Tanker with containers and a small flame at the bow.
-    draw.polygon([(cx - 0.52 * s, cy + 0.05 * s), (cx + 0.52 * s, cy + 0.05 * s),
-                  (cx + 0.38 * s, cy + 0.34 * s), (cx - 0.38 * s, cy + 0.34 * s)],
-                 fill=(60, 60, 60), outline=INK)
-    for i, col in enumerate([(176, 42, 30), (30, 80, 140), (31, 110, 70)]):
-        x0 = cx - 0.40 * s + i * 0.26 * s
-        draw.rectangle([x0, cy - 0.22 * s, x0 + 0.22 * s, cy + 0.05 * s],
-                       fill=col, outline=INK)
-    draw.rectangle([cx + 0.38 * s, cy - 0.30 * s, cx + 0.50 * s, cy + 0.05 * s],
-                   fill=(240, 240, 240), outline=INK)
-    # flame
-    fx, fy = cx - 0.44 * s, cy - 0.28 * s
-    draw.polygon([(fx, fy - 0.22 * s), (fx + 0.12 * s, fy + 0.02 * s),
-                  (fx + 0.05 * s, fy + 0.10 * s), (fx - 0.05 * s, fy + 0.10 * s),
-                  (fx - 0.12 * s, fy + 0.02 * s)],
-                 fill=(230, 120, 20), outline=(176, 42, 30))
-    # sea lines
-    for i, yy in enumerate((0.44, 0.54)):
-        draw.line([cx - 0.55 * s, cy + yy * s, cx + 0.55 * s, cy + yy * s],
-                  fill=(70, 130, 190), width=4)
+def icon_tanker(d, x, y, w, h):
+    # smoke
+    for cx, cy, r in [(x + w * 0.72, y + 8, 10), (x + w * 0.78, y + 2, 8),
+                      (x + w * 0.84, y + 10, 9)]:
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(200, 195, 185))
+    # containers
+    d.rectangle([x + 8, y + 34, x + 52, y + 58], fill=RED)
+    d.rectangle([x + 56, y + 34, x + 100, y + 58], fill=TEAL)
+    d.rectangle([x + 104, y + 34, x + 138, y + 58], fill=GOLD)
+    # bridge tower
+    d.rectangle([x + w - 46, y + 14, x + w - 14, y + 58], fill=INK)
+    d.rectangle([x + w - 42, y + 20, x + w - 18, y + 28], fill=(180, 210, 230))
+    # hull
+    d.polygon([(x, y + 58), (x + w, y + 58), (x + w - 16, y + 84), (x + 16, y + 84)],
+              fill=(30, 45, 70))
+    # waves
+    for i, wy in enumerate([y + 96, y + 108]):
+        d.line([(x + i * 12, wy), (x + w - i * 12, wy)], fill=(70, 130, 170),
+               width=3)
 
 
-def icon_drone(draw, cx, cy, s):
-    # Quadcopter drone over a blast star.
-    draw.ellipse([cx - 0.14 * s, cy - 0.12 * s, cx + 0.14 * s, cy + 0.12 * s],
-                 fill=(60, 60, 60), outline=INK)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            ax, ay = cx + sx * 0.34 * s, cy + sy * 0.26 * s
-            draw.line([cx, cy, ax, ay], fill=INK, width=4)
-            draw.ellipse([ax - 0.10 * s, ay - 0.05 * s, ax + 0.10 * s, ay + 0.05 * s],
-                         fill=(120, 120, 120), outline=INK)
-    draw.ellipse([cx - 0.05 * s, cy - 0.05 * s, cx + 0.05 * s, cy + 0.05 * s],
-                 fill=RED)
-    # small blast star below
-    bx, by = cx, cy + 0.48 * s
-    for ang in range(0, 360, 45):
-        import math
-        r1, r2 = 0.16 * s, 0.07 * s
-        a = math.radians(ang)
-        draw.line([bx, by, bx + r1 * math.cos(a), by + r1 * math.sin(a)],
-                  fill=(230, 120, 20), width=5)
+PANELS = [
+    dict(tag="EUROPE · UKRAINE", accent=(43, 94, 167), icon=icon_explosion,
+         head="12 KILLED AS RUSSIA STRIKES UKRAINE",
+         body="123 drones, 25 missiles overnight; Kyiv and Kaniv dam hit."),
+    dict(tag="ASIA · PAKISTAN", accent=(46, 125, 50), icon=icon_mountain,
+         head="MINE SIEGE ENDS: 8 HOSTAGES DEAD",
+         body="Gunmen killed at Reko Diq; 1,000 staff evacuated."),
+    dict(tag="SCIENCE · SPACE", accent=(91, 58, 142), icon=icon_asteroid,
+         head="CHINA SAMPLES ASTEROID KAMO'OALEWA",
+         body="Tianwen-2's first sample; smallest body ever sampled. Home 2027."),
+    dict(tag="AFRICA", accent=(194, 87, 11), icon=icon_ballot,
+         head="GAMBIA VOTES WITH MARBLES",
+         body="First woman candidate runs. Gunmen kill 50+ in Nigeria villages."),
+    dict(tag="AMERICAS · U.S.", accent=RED, icon=icon_gavel,
+         head="FORT HOOD SHOOTER EXECUTED",
+         body="Firing squad — first U.S. military execution in 60+ years."),
+    dict(tag="MARKETS · TECH", accent=TEAL, icon=icon_chart,
+         head="NVIDIA MISSES FILING; BITCOIN DOWN 13.8%",
+         body="Bitcoin $41,399. U.S. sheds 6,000 jobs; jobless rate 4.0%."),
+]
 
-
-def icon_ball(draw, cx, cy, s):
-    # Soccer ball: white circle, black pentagon, seam lines.
-    r = 0.42 * s
-    draw.ellipse([cx - r, cy - r, cx + r, cy + r],
-                 fill=(255, 255, 255), outline=INK, width=4)
-    pr = 0.16 * s
-    pent = []
-    import math
-    for k in range(5):
-        a = math.radians(-90 + k * 72)
-        pent.append((cx + pr * math.cos(a), cy + pr * math.sin(a)))
-    draw.polygon(pent, fill=INK)
-    for k in range(5):
-        a = math.radians(-90 + k * 72)
-        draw.line([cx + pr * math.cos(a), cy + pr * math.sin(a),
-                   cx + r * 0.98 * math.cos(a), cy + r * 0.98 * math.sin(a)],
-                  fill=INK, width=3)
-
-
-# ---------------- page ----------------
 
 def main():
     img = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(img)
-    mx = 36  # side margin
 
-    # Masthead
-    spaced(d, W // 2, 30, "THE WORLD IN ONE DAY", font(SERIF_B, 30), INK, 6)
-    d.text((W // 2, 66), "SATURDAY 5 DECEMBER 2026",
-           font=font(SANS_B, 56), fill=INK, anchor="ma")
-    d.line([mx, 140, W - mx, 140], fill=RULE, width=3)
-    d.line([mx, 146, W - mx, 146], fill=RULE, width=1)
-    d.text((W // 2, 154), "Six stories from Saturday, 5 December 2026 — "
-           "space, votes, justice, war and football.",
-           font=font(SERIF_I, 20), fill=MUTED, anchor="ma")
+    # outer double border
+    d.rectangle([10, 10, 1013, 1013], outline=INK, width=3)
+    d.rectangle([17, 17, 1006, 1006], outline=INK, width=1)
 
-    # Lead story: Tianwen-2
-    lx, ly, lw, lh = mx, 196, W - 2 * mx, 198
-    panel_box(d, lx, ly, lw, lh, BLUE)
-    icon_asteroid(d, lx + 110, ly + lh // 2 + 8, 175)
-    tx = lx + 230
-    kicker(d, tx, ly + 18, "SPACE  ·  CHINA", BLUE)
-    y = headline(d, tx, ly + 48, "China grabs first samples from a tiny asteroid",
-                 36, lw - 250)
-    caption(d, tx, y + 8,
-            "Tianwen-2 touches asteroid Kamo'oalewa and collects its first "
-            "samples — China's first asteroid sampling.",
-            21, lw - 250)
+    # ---- masthead ----
+    title = "THE WORLD IN ONE DAY"
+    tf = SERIF_B(58)
+    d.text(((W - d.textlength(title, font=tf)) / 2, 30), title, font=tf, fill=INK)
+    date = "SATURDAY · 5 DECEMBER 2026"
+    df = SANS_B(34)
+    d.text(((W - d.textlength(date, font=df)) / 2, 100), date, font=df, fill=RED)
+    d.line([(26, 146), (998, 146)], fill=INK, width=3)
+    d.line([(26, 151), (998, 151)], fill=INK, width=1)
 
-    # Grid: 2 x 2 panels
-    gx, gy = mx, 410
-    gw, gh, gap = (W - 2 * mx - 20) // 2, 196, 16
-    stories = [
-        ("GAMBIA  ·  AFRICA", GREEN, icon_marble_drum,
-         "Gambia votes with marbles",
-         "Voters drop marbles into drums to choose a president. "
-         "Barrow seeks a third term."),
-        ("JUSTICE  ·  USA", RED, icon_scales,
-         "Fort Hood shooter executed",
-         "Nidal Hasan dies by firing squad — the first US military "
-         "execution since 1961."),
-        ("WAR  ·  THE GULF", ORANGE, icon_tanker,
-         "Gulf escalation",
-         "Saudi-led coalition strikes the Houthis. A tanker is hit off "
-         "Fujairah; a US pilot is rescued off Oman."),
-        ("WAR  ·  UKRAINE", BLUE, icon_drone,
-         "Strikes on Ukraine",
-         "Russian drone and missile attacks kill four, "
-         "President Zelenskyy says."),
-    ]
-    for i, (kick, color, icon, head, cap) in enumerate(stories):
-        x = gx + (i % 2) * (gw + gap)
-        y = gy + (i // 2) * (gh + gap)
-        panel_box(d, x, y, gw, gh, color)
-        icon(d, x + 74, y + gh // 2 + 4, 120)
-        tx = x + 148
-        kicker(d, tx, y + 14, kick, color)
-        yy = headline(d, tx, y + 40, head, 27, gw - 164)
-        caption(d, tx, yy + 6, cap, 18, gw - 164)
+    # ---- lead story: the Gulf ----
+    lx, ly, lw, lh = 26, 162, 972, 174
+    d.rectangle([lx, ly, lx + lw, ly + lh], fill=LEAD_BG, outline=LINE, width=1)
+    d.rectangle([lx, ly, lx + 8, ly + lh], fill=RED)
+    kf = SANS_B(18)
+    d.text((lx + 24, ly + 12), "LEAD — THE GULF", font=kf, fill=RED)
+    hf = SANS_B(36)
+    head_lines = wrap(d, "SAUDI STRIKES HOUTHIS; TANKER HIT, U.S. JET DOWN",
+                      hf, 700)
+    y = draw_lines(d, head_lines, lx + 24, ly + 38, hf, INK, 42)
+    bf = SANS(22)
+    body = ("Tanker struck off Fujairah; F-16 crashes near Hormuz, pilot rescued. "
+            "Iran says five tankers hit — a claim not yet verified.")
+    body_lines = wrap(d, body, bf, 700)
+    draw_lines(d, body_lines, lx + 24, y + 6, bf, (60, 60, 55), 28)
+    icon_tanker(d, lx + 748, ly + 34, 200, 120)
 
-    # Bottom wide panel: Ireland
-    bx, by, bw, bh = mx, 832, W - 2 * mx, 100
-    panel_box(d, bx, by, bw, bh, GREEN)
-    icon_ball(d, bx + 62, by + bh // 2, 84)
-    tx = bx + 126
-    kicker(d, tx, by + 12, "SPORT  ·  IRELAND", GREEN)
-    headline(d, tx, by + 40, "Ireland are Brazil-bound",
-             27, 300)
-    caption(d, bx + 460, by + 38,
-            "Ireland beat Poland 2–0 in Dublin to reach the 2027 Women's "
-            "World Cup — a record 50,549 crowd at the Aviva.",
-            19, bw - 460 - 16)
+    # ---- six panels ----
+    px0, py0 = 26, 352
+    pw, ph, gap = 314, 276, 14
+    for i, p in enumerate(PANELS):
+        x = px0 + (i % 3) * (pw + gap)
+        y = py0 + (i // 3) * (ph + 12)
+        d.rectangle([x, y, x + pw, y + ph], fill=CARD, outline=LINE, width=2)
+        d.rectangle([x, y, x + pw, y + 6], fill=p["accent"])
+        tagf = SANS_B(16)
+        d.text((x + 14, y + 16), p["tag"], font=tagf, fill=p["accent"])
+        chip(d, [x + pw - 92, y + 12, x + pw - 14, y + 90], (242, 240, 235))
+        p["icon"](d, x + pw - 92, y + 12, 78)
+        hlines = wrap(d, p["head"], SANS_B(26), pw - 28)
+        hy = draw_lines(d, hlines, x + 14, y + 100, SANS_B(26), INK, 31)
+        blines = wrap(d, p["body"], SANS(21), pw - 28)
+        draw_lines(d, blines, x + 14, hy + 6, SANS(21), (70, 70, 65), 26)
 
-    # Footer
-    d.line([mx, 948, W - mx, 948], fill=RULE, width=2)
-    d.text((W // 2, 960),
-           "ALSO TODAY:  EU, UK and NATO press Putin to set a date for "
-           "Ukraine peace talks.",
-           font=font(SANS_B, 19), fill=INK, anchor="ma")
+    # ---- footer strip ----
+    fx, fy, fw, fh = 26, 928, 972, 72
+    d.rectangle([fx, fy, fx + fw, fy + fh], fill=NAVY_STRIP)
+    f1 = "ALSO: Ebola cases pass 12,500 · Truck fire kills 26 in China · 23 migrants die off Tunisia"
+    f2 = "Hadjar takes first F1 pole · Marchand breaks 400m medley record · Trump pardons Billie Holiday"
+    for size in range(19, 12, -1):
+        ff = SANS(size)
+        if (d.textlength(f1, font=ff) <= fw - 24
+                and d.textlength(f2, font=ff) <= fw - 24):
+            break
+    d.text(((W - d.textlength(f1, font=ff)) / 2, fy + 12), f1, font=ff,
+           fill=(235, 235, 225))
+    d.text(((W - d.textlength(f2, font=ff)) / 2, fy + 38), f2, font=ff,
+           fill=(235, 235, 225))
 
-    # Palette PNG: the flat-colour artwork compresses to ~50 KB, well under
-    # the 128 KB single-argument limit of the GitHub push path.
-    img = img.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
-    img.save("entry.png", optimize=True)
-    print("wrote entry.png")
+    img.save(OUT, "PNG")
+    print("wrote", OUT, os.path.getsize(OUT), "bytes")
 
 
 if __name__ == "__main__":
