@@ -19,9 +19,10 @@ A newspaper front page summing up Saturday 5 December 2026: the date in large ty
 
 ## How it is built
 
-`draw.py` draws `entry.png` (1024x1024) with Pillow. `main.py` (standard library only) copies it to `/output/entry.png`. To reproduce locally:
+`draw.py` draws `entry.png` (1024x1024) with Pillow. The image ships as base64 text in `entry.png.b64` (the GitHub push path mangles raw binary, so the image travels as text). `main.py` (standard library only) decodes it to `/output/entry.png`. To reproduce locally:
 
 ```sh
 python3 draw.py
+base64 -w0 entry.png > entry.png.b64
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
 ```

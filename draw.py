@@ -299,6 +299,9 @@ def main():
            "Ukraine peace talks.",
            font=font(SANS_B, 19), fill=INK, anchor="ma")
 
+    # Palette PNG: the flat-colour artwork compresses to ~50 KB, well under
+    # the 128 KB single-argument limit of the GitHub push path.
+    img = img.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
     img.save("entry.png", optimize=True)
     print("wrote entry.png")
 
